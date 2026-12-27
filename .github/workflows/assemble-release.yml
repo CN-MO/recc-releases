@@ -1,0 +1,50 @@
+name: assemble-release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v2.0.1
+      parts:
+        description: Comma-separated asset names in order
+        required: true
+      output:
+        description: Output asset name
+        required: true
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PARTS: ${{ inputs.parts }}
+        run: |
+          mkdir -p parts
+          i=0
+          for p in $(echo "$PARTS" | tr ',' ' '); do
+            gh release download "$TAG" --pattern "$p" --dir parts
+            i=$((i+1))
+          done
+          ls -l parts
+      - name: Concatenate
+        env:
+          PARTS: ${{ inputs.parts }}
+          OUT: ${{ inputs.output }}
+        run: |
+          : > "$OUT"
+          for p in $(echo "$PARTS" | tr ',' ' '); do
+            cat "parts/$p" >> "$OUT"
+          done
+          ls -l "$OUT"
+          sha256sum "$OUT"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          OUT: ${{ inputs.output }}
+        run: gh release upload "$TAG" "$OUT" --clobber
